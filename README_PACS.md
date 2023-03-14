@@ -1,4 +1,4 @@
-#A library for Optimization Procedures#
+# A library for Optimization Procedures #
 
 This library is in the `LinearAlgebra` folder but in fact it concerns
 general tools of optimization of univariate and multivariate cost
@@ -13,7 +13,13 @@ It is a header-only library. To make it available to other examples of the PACS 
 
     make install
 
-If you want to try some of the examples, follow what is written in the `README.md` file.
+If you want to try some of the examples, follow what is written in the `README.md` file to understand how they are constructed. In the forlder `src/examples` you have a working Makefile to compile them using the workflow of the course. 
 
-#What do I learn here#
+Read the original `README.md` file form more information on the library.
+
+# What do I learn here #
 -To use a third party library to perform numerical computations. You do not need to reinvent the weel, try to build you code leveraging existing available tools.
+
+# Note #
+I have prepared some Makefiles to make this utility similar to the others. But they only do basic things. The developer of `CppNumericalSolver` has infact used a different tool to handle automatic compilation and production of documentation: [bazel](https://bazel.build/).
+
