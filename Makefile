@@ -9,7 +9,9 @@ install:
 	install -d -v $(PACS_INC_DIR)/cppoptlib
 	install -d -v $(PACS_INC_DIR)/cppoptlib/solver
 	install -d -v $(PACS_INC_DIR)/cppoptlib/linesearch
+	install -d -v $(PACS_INC_DIR)/cppoptlib/utils
 
 	install  -p -v -t $(PACS_INC_DIR)/cppoptlib include/cppoptlib/*.h
 	install  -p -v -t $(PACS_INC_DIR)/cppoptlib/solver include/cppoptlib/solver/*.h
 	install  -p -v -t $(PACS_INC_DIR)/cppoptlib/linesearch include/cppoptlib/linesearch/*.h
+	install  -p -v -t $(PACS_INC_DIR)/cppoptlib/utils include/cppoptlib/utils/*.h

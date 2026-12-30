@@ -1,232 +1,312 @@
-**It has been now 6 years since the initial release. I did some mistakes in the design of the library and some features feel a bit ad-hoc. Given that C++14 is around and c++17 will become mainstream, I will take the chance to correct some of these mistakes and simplify things. There is some progress in the [v2-branch](https://github.com/PatWie/CppNumericalSolvers/tree/v2).**
+# CppNumericalSolvers
 
-CppOptimizationLibrary (Support for TensorFlow)
-=================================================================
+A header-only C++17 optimization library that is fast, reliable, and
+easy to integrate.
 
-[![Build Status](http://ci.patwie.com/api/badges/PatWie/CppNumericalSolvers/status.svg)](http://ci.patwie.com/PatWie/CppNumericalSolvers)
+On a [376-problem benchmark][bench] against Nocedal's Fortran L-BFGS,
+libLBFGS, LBFGSpp, and LBFGS-Lite, CppNumericalSolvers has the
+highest reliability (95% converged), the most first-place wins
+(230 / 376, 2× the next library), and the lowest mean nfev of any
+solver tested.
 
-A *header-only* library with bindings to **C++**, **[TensorFlow](https://www.tensorflow.org/)** and **Matlab**.
+[bench]: https://patwie.github.io/CppNumericalSolversBenchmark/
 
-Have you ever looked for a C++ function *fminsearch*, which is easy to use without adding tons of dependencies and without editing many setting-structs and without dependencies? Solve even your large-scale problems by using **TensorFlow+Python** to accelerate the minimization. See the <a href="./tensorflow">TensorFlow-Example</a>.
-
-All solvers are written scratch using Eigen, which means they are very easy to use. Want a full example?
-
-```cpp
-    class Rosenbrock : public Problem<double> {
-      public:
-        double value(const Vector<double> &x) {
-            const double t1 = (1 - x[0]);
-            const double t2 = (x[1] - x[0] * x[0]);
-            return   t1 * t1 + 100 * t2 * t2;
-        }
-    };
-    int main(int argc, char const *argv[]) {
-        Rosenbrock f;
-        Vector<double> x(2); x << -1, 2;
-        BfgsSolver<Rosenbrock> solver;
-        solver.minimize(f, x);
-        std::cout << "argmin      " << x.transpose() << std::endl;
-        std::cout << "f in argmin " << f(x) << std::endl;
-        return 0;
-    }
-```
-To use another solver, simply replace `BfgsSolver` by another name.
-Supported solvers are:
-
-- gradient descent solver (GradientDescentSolver)
-- conjugate gradient descent solver (ConjugatedGradientDescentSolver)
-- Newton descent solver (NewtonDescentSolver)
-- BFGS solver (BfgsSolver)
-- L-BFGS solver (LbfgsSolver)
-- L-BFGS-B solver (LbfgsbSolver)
-- CMAes solver (CMAesSolver)
-- Nelder-Mead solver (NelderMeadSolver)
-
-These solvers are tested on the Rosenbrock function from multiple difficult starting points by unit tests using the Google Testing Framework. And yes, you can use them directly in MATLAB.
-Additional benchmark functions are *Beale, GoldsteinPrice, Booth, Matyas, Levi*. Note, not all solvers are equivalently good at all problems.
-
-For checking your gradient this library uses high-order central difference. Study the examples for more information about including box-constraints and gradient-information.
-
-
-Extensive Introduction
------------
-
-There are currently two ways to use this library: directly in your C++ code or in MATLAB by calling the provided mex-File.
-
-## TensorFlow
-
-You can use the expressive power of TensorFlow to accelerate the problem evaluation and compute reliable the gradients. You just write the problem in Python:
-
-```python
-# y = x'Ax + b'x + c
-y = tf.matmul(x, tf.matmul(A, x, transpose_b=True)) + tf.matmul(x, b, transpose_b=True) + c
-dx = tf.gradients(y, x)[0]
-
-y = tf.identity(y, name='problem_objective')
-dx = tf.identity(dx, name='problem_gradient')
-```
-
-and let TensorFlow figure out how to evaluate this expression and the gradients.
-
-## C++
-
-There are several examples within the `src/examples` directory. These are built into `build/bin/examples` during `make all`.
-Checkout `rosenbrock.cpp`. Your objective and gradient computations should be stored into a tiny class. The most simple usage is
+## Quick Start
 
 ```cpp
-class YourProblem : public Problem<double> {
-  double value(const Vector<double> &x) {}
-}
-```
+#include "cppoptlib/function.h"
+#include "cppoptlib/solver/lbfgs.h"
 
-In contrast to previous versions of this library, I switched to classes instead of lambda function. If you poke the examples, you will notice that this is much easier to write and understand. The only method a problem has to provide is the `value` member, which returns the value of the objective function.
-For most solvers it should be useful to implement the gradient computation, too. Otherwise the library internally will use finite difference for gradient computations (which is definitely unstable and slow!).
-
-```cpp
-class YourProblem : public Problem<double> {
-  double value(const Vector<double> &x) {}
-  void gradient(const Vector<double> &x, Vector<double> &grad) {}
-}
-```
-
-Notice, the gradient is passed by reference!
-After defining the problem it can be initialized in your code by:
-
-```cpp
-// init problem
-YourProblem f;
-// test your gradient ONCE
-bool probably_correct = f.checkGradient(x);
-```
-
-By convention, a solver minimizes a given objective function starting in `x`
-
-```cpp
-// choose a solver
-BfgsSolver<YourProblem> solver;
-// and minimize the function
-solver.minimize(f, x);
-double minValue = f(x);
-```
-
-For convenience there are some typedefs:
-
-```cpp
-cppoptlib::Vector<T> is a column vector Eigen::Matrix<T, Eigen::Dynamic, 1>;
-cppoptlib::Matrix<T> is a matrix        Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>;
-```
-### full example
-
-```cpp
-#include <iostream>
-#include "../../include/cppoptlib/meta.h"
-#include "../../include/cppoptlib/problem.h"
-#include "../../include/cppoptlib/solver/bfgssolver.h"
-
-using namespace cppoptlib;
-using Eigen::VectorXd;
-
-class Rosenbrock : public Problem<double> {
-  public:
-    using typename cppoptlib::Problem<double>::Scalar;
-    using typename cppoptlib::Problem<double>::TVector;
-
-    double value(const TVector &x) {
-        const double t1 = (1 - x[0]);
-        const double t2 = (x[1] - x[0] * x[0]);
-        return   t1 * t1 + 100 * t2 * t2;
-    }
-    void gradient(const TVector &x, TVector &grad) {
-        grad[0]  = -2 * (1 - x[0]) + 200 * (x[1] - x[0] * x[0]) * (-2 * x[0]);
-        grad[1]  = 200 * (x[1] - x[0] * x[0]);
-    }
+// f(x) = 5*x0^2 + 100*x1^2 + 5
+class Quadratic : public cppoptlib::function::FunctionCRTP<
+    Quadratic, double, cppoptlib::function::DifferentiabilityMode::First, 2> {
+ public:
+  ScalarType operator()(const VectorType &x, VectorType *grad) const {
+    if (grad) *grad = Eigen::Vector2d(10 * x[0], 200 * x[1]);
+    return 5 * x[0] * x[0] + 100 * x[1] * x[1] + 5;
+  }
 };
 
-int main(int argc, char const *argv[]) {
-    Rosenbrock f;
-    BfgsSolver<Rosenbrock> solver;
-    VectorXd x(2); x << -1, 2;
-    solver.minimize(f, x);
-    std::cout << "argmin      " << x.transpose() << std::endl;
-    std::cout << "f in argmin " << f(x) << std::endl;
-    return 0;
+int main() {
+  Quadratic f;
+  Eigen::Vector2d x0(-10, 2);
+  cppoptlib::solver::Lbfgs<Quadratic> solver;
+  auto [solution, state] = solver.Minimize(f, cppoptlib::function::FunctionState(x0));
+  // solution.x ≈ (0, 0), solution.value ≈ 5
 }
 ```
-### using box-constraints
 
-The `L-BFGS-B` algorithm allows to optimize functions with box-constraints, i.e., `min_x f(x) s.t. a <= x <= b` for some `a, b`. Given a `BoundedProblem`-class you can enter these constraints by
+## Integration
+
+The only dependency is Eigen3. **Compatible with Eigen 3.4 through
+Eigen 5.x** — the versions referenced below are minimums, not pins.
+If your project already uses Eigen 5, cppoptlib builds against it
+unchanged.
+
+### CMake (FetchContent)
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(cppoptlib
+  GIT_REPOSITORY https://github.com/PatWie/CppNumericalSolvers.git
+  GIT_TAG main)
+FetchContent_MakeAvailable(cppoptlib)
+
+find_package(Eigen3 REQUIRED NO_MODULE)
+target_link_libraries(your_target PRIVATE CppNumericalSolvers Eigen3::Eigen)
+```
+
+### CMake (find_package after install)
+
+```bash
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --install build
+```
+
+Then in your project:
+
+```cmake
+find_package(CppNumericalSolvers REQUIRED)
+find_package(Eigen3 REQUIRED NO_MODULE)
+target_link_libraries(your_target PRIVATE CppNumericalSolvers::CppNumericalSolvers Eigen3::Eigen)
+```
+
+### pkg-config (after install)
+
+```bash
+g++ -std=c++17 $(pkg-config --cflags cppoptlib) main.cpp -o main
+```
+
+### Bazel
+
+Add to your `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "cppoptlib", version = "2.0.0")
+git_override(
+    module_name = "cppoptlib",
+    remote = "https://github.com/PatWie/CppNumericalSolvers.git",
+    commit = "<commit>",
+)
+```
+
+Then depend on `@cppoptlib//include:cppoptlib`:
+
+```starlark
+cc_binary(
+    name = "main",
+    srcs = ["main.cpp"],
+    deps = [
+        "@cppoptlib//include:cppoptlib",
+        "@eigen//:eigen",
+    ],
+)
+```
+
+cppoptlib declares `eigen 3.4.0.bcr.3` as its *minimum*. To build
+against Eigen 5, simply request it in your own `MODULE.bazel` —
+bzlmod resolves to the highest requested version:
+
+```starlark
+bazel_dep(name = "eigen", version = "5.0.1.bcr.2")
+```
+
+## Solvers
+
+| Solver | Header | Order | Constraints |
+|---|---|---|---|
+| Gradient Descent | `solver/gradient_descent.h` | 1st | — |
+| Conjugate Gradient | `solver/conjugated_gradient_descent.h` | 1st | — |
+| L-BFGS | `solver/lbfgs.h` | 1st | — |
+| BFGS | `solver/bfgs.h` | 1st | — |
+| Newton | `solver/newton_descent.h` | 2nd | — |
+| Trust-Region Newton | `solver/trust_region_newton.h` | 2nd | — |
+| Nelder-Mead | `solver/nelder_mead.h` | 0th | — |
+| L-BFGS-B | `solver/lbfgsb.h` | 1st | box |
+| Augmented Lagrangian | `solver/augmented_lagrangian.h` | any | equality / inequality |
+
+## Expression Templates
+
+Build complex objectives from reusable parts without boilerplate.
+Example: Ridge Regression *F(x) = ||Ax - y||² + λ||x||²*.
 
 ```cpp
-// init problem
-YourBoundedProblem f;
-f.setLowerBound(Vector<double>::Zero(DIM));
-f.setUpperBound(Vector<double>::Ones(DIM)*5);
-// init solver
-cppoptlib::LbfgsbSolver<YourBoundedProblem> solver;
-solver.minimize(f, x);
+#include "cppoptlib/function.h"
+#include "cppoptlib/solver/lbfgs.h"
+
+class SquaredError : public cppoptlib::function::FunctionCRTP<
+    SquaredError, double, cppoptlib::function::DifferentiabilityMode::Second> {
+  const Eigen::MatrixXd &A;
+  const Eigen::VectorXd &y;
+ public:
+  SquaredError(const Eigen::MatrixXd &A, const Eigen::VectorXd &y) : A(A), y(y) {}
+  int GetDimension() const { return A.cols(); }
+  ScalarType operator()(const VectorType &x, VectorType *grad, MatrixType *hess) const {
+    Eigen::VectorXd r = A * x - y;
+    if (grad) *grad = 2 * A.transpose() * r;
+    if (hess) *hess = 2 * A.transpose() * A;
+    return r.squaredNorm();
+  }
+};
+
+class L2Reg : public cppoptlib::function::FunctionCRTP<
+    L2Reg, double, cppoptlib::function::DifferentiabilityMode::Second> {
+  int dim;
+ public:
+  explicit L2Reg(int d) : dim(d) {}
+  int GetDimension() const { return dim; }
+  ScalarType operator()(const VectorType &x, VectorType *grad, MatrixType *hess) const {
+    if (grad) *grad = 2 * x;
+    if (hess) { hess->setIdentity(dim, dim); *hess *= 2; }
+    return x.squaredNorm();
+  }
+};
+
+int main() {
+  Eigen::MatrixXd A(3, 2);  A << 1,2, 3,4, 5,6;
+  Eigen::VectorXd y(3);     y << 7, 8, 9;
+  double lambda = 0.1;
+
+  // Compose: F(x) = ||Ax-y||^2 + 0.1 * ||x||^2
+  cppoptlib::function::FunctionExpr objective(SquaredError(A, y) + lambda * L2Reg(A.cols()));
+
+  Eigen::VectorXd x0 = Eigen::VectorXd::Zero(A.cols());
+  cppoptlib::solver::Lbfgs<decltype(objective)> solver;
+  auto [sol, state] = solver.Minimize(objective, cppoptlib::function::FunctionState(x0));
+  std::cout << "x* = " << sol.x.transpose() << ", f* = " << sol.value << "\n";
+}
 ```
 
-If you do not specify a bound, the algorithm will assume the unbounded case, eg.
+## Constrained Optimization
+
+Solve *min x₀ + x₁* subject to *x₀² + x₁² = 2* using the Augmented
+Lagrangian method:
 
 ```cpp
-// init problem
-YourBoundedProblem f;
-f.setLowerBound(Vector<double>::Zero(DIM));
-// init solver
-cppoptlib::LbfgsbSolver<YourBoundedProblem> solver;
-solver.minimize(f, x);
+#include "cppoptlib/function.h"
+#include "cppoptlib/solver/augmented_lagrangian.h"
+#include "cppoptlib/solver/lbfgs.h"
+
+class Sum : public cppoptlib::function::FunctionXd<Sum> {
+ public:
+  ScalarType operator()(const VectorType &x, VectorType *g) const {
+    if (g) *g = VectorType::Ones(x.size());
+    return x.sum();
+  }
+};
+
+class CircleNorm : public cppoptlib::function::FunctionXd<CircleNorm> {
+ public:
+  ScalarType operator()(const VectorType &x, VectorType *g) const {
+    if (g) *g = 2 * x;
+    return x.squaredNorm();
+  }
+};
+
+int main() {
+  cppoptlib::function::FunctionExpr objective = Sum();
+  cppoptlib::function::FunctionExpr constraint = cppoptlib::function::FunctionExpr(CircleNorm()) - 2.0;
+
+  cppoptlib::function::ConstrainedOptimizationProblem problem(objective, {constraint});
+
+  cppoptlib::solver::Lbfgs<decltype(problem)::ObjectiveFunctionType> inner;
+  cppoptlib::solver::AugmentedLagrangian solver(problem, inner);
+
+  Eigen::VectorXd x0(2);  x0 << 5, -3;
+  auto [sol, state] = solver.Minimize(problem,
+      cppoptlib::solver::AugmentedLagrangeState<double>(x0, 1, 0, 10.0));
+  // sol.x ≈ (-1, -1), f* ≈ -2
+}
 ```
 
-will optimize in x s.t. `0 <= x`.
-See [src/examples/nonnegls.cpp](src/examples/nonnegls.cpp) for an example using L-BFGS-B to solve a bounded problem.
+## Defining Functions
 
-## within MATLAB
+Inherit from `FunctionCRTP` and implement `operator()`.  The template
+parameters control scalar type, differentiability order, and
+(optionally) compile-time dimension.
 
-Simply create a function file for the objective and replace `fminsearch` or `fminunc` with `cppoptlib`. If you want to use symbolic gradient or hessian information see file `example.m` for details. A basic example would be:
+```cpp
+// Dynamic-dimension, first-order:
+class MyFunc : public cppoptlib::function::FunctionCRTP<
+    MyFunc, double, cppoptlib::function::DifferentiabilityMode::First> { ... };
 
-```matlab
-x0 = [-1,2]';
-[fx,x] = cppoptlib(x0, @rosenbrock,'gradient',@rosenbrock_grad,'solver','bfgs');
-fx     = cppoptlib(x0, @rosenbrock);
-fx     = fminsearch(x0, @rosenbrock);
+// Fixed 3D, second-order:
+class My3D : public cppoptlib::function::FunctionCRTP<
+    My3D, double, cppoptlib::function::DifferentiabilityMode::Second, 3> { ... };
 ```
-Even optimizing without any gradient information this library outperforms optimization routines from MATLAB on some problems.
 
-Install
------------
+Use `cppoptlib::utils::IsGradientCorrect` and `IsHessianCorrect` to
+verify your derivatives against finite differences during development.
 
-Note, this library is header-only, so you just need to add `include/cppoptlib` to your project without compiling anything and without adding further dependencies. We ship some examples for demonstration purposes and use [bazel](https://bazel.build/) to compile these examples and unittests. The latest commit using CMake is da314c6581d076e0dbadacdd263aefe4d06a2397.
+## Stopping criteria
 
-When using the MATLAB-binding, you need to compile the mex-file. Hereby, open Matlab and run `make.m` inside the MATLAB folder once. For TensorFlow-Support you need to build TensorFlow-Library from source
+Every solver accepts a `Progress` state at construction that
+configures when `Minimize` should return.  Two presets are
+shipped; pick the one that matches the shape of your problem.
 
-```console
-user@host $ bazel build -c opt --copt=-mfpmath=both --copt=-msse4.2 --config=cuda //tensorflow:libtensorflow.so
-user@host $ bazel build -c opt --copt=-mfpmath=both --copt=-msse4.2 --config=cuda //tensorflow:libtensorflow_cc.so
+### Default preset: `DefaultStoppingSolverProgress`
+
+```cpp
+auto stop = cppoptlib::solver::DefaultStoppingSolverProgress<Fn, State>();
+cppoptlib::solver::Lbfgs<Fn> solver(stop);
 ```
-# Benchmarks
 
-Currently, not all solvers are equally good at all objective functions. The file `src/test/benchmark.cpp` contains some challenging objective functions which are tested by each provided solver. Note, MATLAB will also fail at some objective functions.
+Accepts convergence as soon as either test fires:
 
-# Contribute
+- **Gradient norm.** `|g|_inf < 1e-5 * max(1, |x|_inf)`.
+- **Plateau.** The objective has moved by less than `1e-6`
+  (relative to `max(1, |f|)`) over the last 3 iterations.
 
-Make sure that `python lint.py` does not display any errors and check if travis is happy. It would be great, if some of the Forks-Owner are willing to make pull-request.
+This is the preset the default-constructed solver uses and it is
+the right choice for well-conditioned problems where the
+gradient drops cleanly to the noise floor as the iterate
+approaches the minimum.  It exits quickly on such problems.
 
-[eigen3]: http://eigen.tuxfamily.org/
-[bazel]: https://bazel.build/
-[matlab]: http://www.mathworks.de/products/matlab/
-[tensorflow]: https://www.tensorflow.org/
+### Alternative: `ConservativeStoppingSolverProgress`
 
-# References
+```cpp
+auto stop = cppoptlib::solver::ConservativeStoppingSolverProgress<Fn, State>();
+cppoptlib::solver::Lbfgs<Fn> solver(stop);
+```
 
-**L-BFGS-B**: A LIMITED MEMORY ALGORITHM FOR BOUND CONSTRAINED OPTIMIZATION
-*Richard H. Byrd, Peihuang Lu, Jorge Nocedal and Ciyou Zhu*
+Same stopping mechanism as the default, but every tolerance is
+tightened:
 
-**L-BFGS**: Numerical Optimization, 2nd ed. New York: Springer
-*J. Nocedal and S. J. Wright*
+- **Gradient norm** `5e-6` (default: `1e-5`).
+- **Plateau window** `past = 5` (default: `3`).
+- **Plateau delta** `past_delta = 1e-10` (default: `1e-6`).
 
-# Citing this implementation
+The plateau test becomes very hard to trigger, so the solver
+terminates almost exclusively on the gradient-norm check.  Use
+this preset when the objective has genuinely flat regions on the
+way to the minimum -- a higher-order-contact stationary point, a
+degenerate saddle, or a Powell-singular-style valley -- where
+the default preset would mistake an intermediate plateau for the
+minimum.  Expect several times more function evaluations than
+the default on well-behaved problems.
 
-I see some interests in citing this implementation. Please use the following bibtex entry, if you consider to cite this implementation:
+### Per-field overrides
+
+Both helpers return a plain struct; a caller that needs a
+different combination can tweak individual fields without
+copying the whole preset:
+
+```cpp
+auto stop = cppoptlib::solver::DefaultStoppingSolverProgress<Fn, State>();
+stop.num_iterations = 500;
+stop.gradient_norm = 1e-7;
+cppoptlib::solver::Lbfgs<Fn> solver(stop);
+```
+
+## Benchmark
+
+Full reproducible benchmark with driver sources, per-iteration
+convergence traces, interactive performance profiles, and
+per-problem side-by-side results:
+**[View results](https://patwie.github.io/CppNumericalSolversBenchmark/)** ·
+[Source](https://github.com/PatWie/CppNumericalSolversBenchmark).
+
+## Citation
 
 ```bibtex
 @misc{wieschollek2016cppoptimizationlibrary,
@@ -236,3 +316,7 @@ I see some interests in citing this implementation. Please use the following bib
   howpublished={\url{https://github.com/PatWie/CppNumericalSolvers}},
 }
 ```
+
+## License
+
+MIT.  See [LICENSE](LICENSE) for details.
